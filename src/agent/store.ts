@@ -54,10 +54,13 @@ export class LocalStore {
     const hash = versionHash(v);
     const folder = path.join(this.dir, v.kind === "block" ? "blocks" : "monitors", safe(v.id));
     const file = path.join(folder, `${hash}.json`);
-    if (!fs.existsSync(file)) {
-      fs.mkdirSync(folder, { recursive: true, mode: 0o750 });
-      const body = { kind: v.kind, id: v.id, name: v.name, hash, receivedAt: new Date().toISOString(), executable: v.executable, utils: v.utils };
-      fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o640 });
+    fs.mkdirSync(folder, { recursive: true, mode: 0o750 });
+    const body = { kind: v.kind, id: v.id, name: v.name, hash, receivedAt: new Date().toISOString(), executable: v.executable, utils: v.utils };
+    try {
+      // "wx": solo si no existe, en una sola operación (sin carrera entre revisar y escribir).
+      fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o640, flag: "wx" });
+    } catch (err: any) {
+      if (err?.code !== "EEXIST") throw err;
     }
     return hash;
   }

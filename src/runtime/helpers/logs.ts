@@ -25,18 +25,21 @@ const ensureDir = () => {
 
 function trimIfLarge(file: string) {
   let size = 0;
+  // Todo sobre el mismo descriptor: el archivo que se mide es el que se recorta.
+  let fd: number;
   try {
-    size = fs.statSync(file).size;
+    fd = fs.openSync(file, "r+");
   } catch {
     return;
   }
-  if (size <= MAX_FILE_BYTES) return;
-  const fd = fs.openSync(file, "r");
   try {
+    size = fs.fstatSync(fd).size;
+    if (size <= MAX_FILE_BYTES) return;
     const buf = Buffer.alloc(KEEP_BYTES);
     fs.readSync(fd, buf, 0, KEEP_BYTES, size - KEEP_BYTES);
-    const start = buf.indexOf(10) + 1;
-    fs.writeFileSync(file, buf.subarray(start));
+    const tail = buf.subarray(buf.indexOf(10) + 1);
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, tail, 0, tail.length, 0);
   } finally {
     fs.closeSync(fd);
   }
