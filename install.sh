@@ -68,7 +68,7 @@ done
 # --- Checks -----------------------------------------------------------------------------------------------------
 [ "$(uname -s)" = "Linux" ] || die "the Blokay agent runs on Linux (this is $(uname -s))"
 [ "$(id -u)" -eq 0 ] || die "run as root: sudo sh install.sh …"
-command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] || die "systemd is required"
+if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then die "systemd is required"; fi
 case "$(uname -m)" in
   x86_64|amd64) ARCH="x64" ;;
   aarch64|arm64) ARCH="arm64" ;;
@@ -118,7 +118,7 @@ fi
 
 tar -xzf "$TMP/$ASSET" -C "$TMP"
 SRC="$TMP/blokay-agent"
-[ -x "$SRC/bin/node" ] && [ -f "$SRC/app/dist/agent/main.js" ] || die "unexpected archive layout"
+if [ ! -x "$SRC/bin/node" ] || [ ! -f "$SRC/app/dist/agent/main.js" ]; then die "unexpected archive layout"; fi
 INSTALLED_VERSION="$(cat "$SRC/VERSION")"
 # Used in paths that get deleted: accept only a semver version.
 printf '%s' "$INSTALLED_VERSION" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || die "unexpected VERSION in the archive"
