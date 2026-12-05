@@ -1,6 +1,6 @@
 {
   "name": "blokay-agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Blokay agent: runs Blokay blocks, monitors and SQL inside your own network. Outbound HTTPS only.",
   "license": "AGPL-3.0-only",
   "private": true,

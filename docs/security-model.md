@@ -126,7 +126,7 @@ The agent then exits with code 78, and `RestartPreventExitStatus=78` keeps syste
 
 - Releases are built only by [`.github/workflows/release.yml`](../.github/workflows/release.yml), from a `v*` tag, on GitHub-hosted runners, inside a Debian container pinned by digest.
 - The job that installs dependencies cannot sign: provenance is attested by a separate job that only receives the built tarballs.
-- `install.sh` refuses to install when `gh` is present and the attestation doesn't verify.
+- `install.sh` verifies the attestation with `gh` when a recent one is installed. Otherwise it asks GitHub's API whether an attestation exists for that exact file, and refuses to install when there is none.
 - Every artifact has a SHA-256 in `SHA256SUMS` and a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations).
 - Third-party actions are pinned by commit SHA. Workflows request least-privilege permissions.
 - Dependabot, CodeQL (`security-extended`), `pnpm audit` and shellcheck run on every change.

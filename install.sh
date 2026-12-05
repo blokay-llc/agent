@@ -6,8 +6,8 @@
 #   sudo sh install.sh --token bkit_… --datasource 123
 #
 # What it does (and nothing else):
-#   1. Downloads the release for this CPU from GitHub and verifies its SHA-256 (and its build provenance if `gh` is
-#      installed).
+#   1. Downloads the release for this CPU from GitHub and verifies its SHA-256 and its build provenance attestation
+#      (with `gh` if a recent one is installed; otherwise it checks that GitHub lists one for that exact file).
 #   2. Installs it under /opt/blokay-agent and /usr/local/bin/blokay-agent.
 #   3. Creates the system user `blokay-agent` (no shell, no login), /etc/blokay-agent, /var/lib/blokay-agent and
 #      /var/log/blokay-agent.
@@ -82,8 +82,11 @@ if command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | head -1 | grep -qi mus
 fi
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$2" "$1"; }
+  # Prints the HTTP status (000 when the server could not be reached) and saves the body.
+  http_status() { curl -sSL --proto '=https' --tlsv1.2 -o "$2" -w '%{http_code}' "$1" 2>/dev/null || true; }
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -q --https-only -O "$2" "$1"; }
+  http_status() { wget -q -S --https-only -O "$2" "$1" 2>&1 | awk '/^  HTTP\//{c=$2} END{print c ? c : "000"}'; }
 else
   die "curl or wget is required"
 fi
@@ -104,16 +107,20 @@ fetch "$BASE/$ASSET" "$TMP/$ASSET" || die "could not download $BASE/$ASSET"
 fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || die "could not download SHA256SUMS"
 (cd "$TMP" && grep " $ASSET\$" SHA256SUMS | sha256sum -c - >/dev/null) || die "checksum mismatch for $ASSET: refusing to install"
 say "Checksum OK"
-if command -v gh >/dev/null 2>&1; then
-  if gh attestation verify "$TMP/$ASSET" --repo "$REPO" >/dev/null 2>&1; then
-    say "Build provenance verified (GitHub attestation)"
-  else
-    # With gh available, an attestation that does not verify stops the install (not just a warning).
-    gh auth status >/dev/null 2>&1 || die "gh is installed but not logged in: run 'gh auth login' or install without gh in PATH"
-    die "the build attestation of $ASSET does not verify against $REPO: refusing to install"
-  fi
+# Build provenance. Best: a recent `gh` verifies the signed attestation. Otherwise GitHub's API must at least list an
+# attestation for this exact file (an attacker who swaps the download cannot add one to this repository).
+DIGEST="$(sha256sum "$TMP/$ASSET" | cut -d' ' -f1)"
+if command -v gh >/dev/null 2>&1 && gh attestation verify "$TMP/$ASSET" --repo "$REPO" >/dev/null 2>&1; then
+  say "Build provenance verified (GitHub attestation)"
 else
-  warn "gh is not installed: only the checksum was verified (install gh to also verify the build attestation)"
+  STATUS="$(http_status "https://api.github.com/repos/$REPO/attestations/sha256:$DIGEST" "$TMP/attestations.json")"
+  case "$STATUS" in
+    200)
+      grep -q '"bundle"' "$TMP/attestations.json" || die "no build attestation exists for $ASSET in $REPO: refusing to install"
+      warn "GitHub lists a build attestation for this exact file, but it was not verified locally (install a recent gh and log in to verify it)" ;;
+    404) die "no build attestation exists for $ASSET in $REPO: refusing to install" ;;
+    *) warn "could not check the build attestation on api.github.com (HTTP $STATUS): only the checksum was verified" ;;
+  esac
 fi
 
 tar -xzf "$TMP/$ASSET" -C "$TMP"

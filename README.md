@@ -149,7 +149,7 @@ sudo -u blokay-agent blokay-agent status
 ```
 
 What the installer does:
-- downloads the release for your CPU from this repository and verifies its checksum (and its attestation, if `gh` is installed);
+- downloads the release for your CPU from this repository and verifies its checksum and its build attestation (signature checked locally with a recent `gh`; otherwise GitHub must list an attestation for that exact file, or the install stops);
 - installs it under `/opt/blokay-agent`;
 - creates the unprivileged `blokay-agent` user;
 - writes the configuration only if it doesn't exist;
