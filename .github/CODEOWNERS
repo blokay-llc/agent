@@ -1,0 +1,7 @@
+# Every change needs a review from a Blokay maintainer.
+*                      @judare
+# Release, install and CI paths: what reaches customer servers.
+/install.sh            @judare
+/scripts/              @judare
+/packaging/            @judare
+/.github/              @judare

@@ -1,0 +1,55 @@
+[Unit]
+Description=Blokay agent (runs Blokay blocks, monitors and SQL inside this network; outbound HTTPS only)
+Documentation=https://github.com/blokay-llc/agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=blokay-agent
+Group=blokay-agent
+EnvironmentFile=-/etc/blokay-agent/agent.env
+ExecStart=/usr/local/bin/blokay-agent run
+ExecReload=/bin/kill -HUP $MAINPID
+# Persistent connection: the agent itself reconnects forever with backoff; systemd restarts it if the process dies.
+Restart=always
+RestartSec=5
+# 78 = revoked or not registered in Blokay: restarting would not help.
+RestartPreventExitStatus=78
+TimeoutStopSec=20
+KillMode=mixed
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/blokay-agent /var/log/blokay-agent
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0027
+# Resource caps: a runaway block cannot take the whole server down.
+MemoryMax=4G
+TasksMax=512
+# Block code can never reach link-local addresses (the agent enforces it too). If you use IAM database auth through
+# the instance metadata service (169.254.169.254), leave this commented out.
+#IPAddressDeny=169.254.0.0/16 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

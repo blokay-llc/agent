@@ -1,0 +1,38 @@
+# /etc/blokay-agent/agent.yaml — lives only on this machine. Blokay cannot read or change it.
+# After editing: sudo systemctl reload blokay-agent   (validate first: sudo -u blokay-agent blokay-agent check-config)
+
+name: srv-prod-01                    # how this agent shows up in Blokay
+# server: https://app.blokay.com     # Blokay API (default)
+
+defaults:                            # apply to every connection unless it overrides them
+  allow:
+    operations: [select]             # select | insert | update | delete | ddl — anything else is rejected, even if Blokay asks
+    direct_sql: true                 # false = only blocks and monitors; no ad-hoc SQL from Blokay (SQL editor, assistant, MCP)
+    # fetch: [api.vendor.com, "*.internal.example.com"]   # hosts block code may call; omit = public internet only; [] = none
+    # blocked_tables: [payroll]      # tables nobody can query through this agent
+  approve_new_versions: false        # true = each new block/monitor version waits for `blokay-agent approve`
+  limits:
+    max_rows: 50000                  # max rows returned by a direct query
+    timeout_seconds: 60              # max seconds for a block, monitor or direct query
+
+connections:                         # one entry per Blokay datasource served by this agent
+  - datasource: 123                  # numeric datasource id shown in Blokay
+    database: postgres://blokay_ro@10.0.0.5:5432/app
+    # password: environment variable BLOKAY_DS_123_PASSWORD (in /etc/blokay-agent/agent.env), never in this file
+    # password_env: MY_SECRET_VAR    # or another variable name
+    # timezone: "-05:00"
+    allow:
+      blocked_tables: [salaries]
+    mask:                            # only selectable as is (then masked), from blocks or direct SQL
+      - users.document
+      - users.email
+    # sandbox:                       # optional connection used with Blokay sandbox keys
+    #   database: postgres://blokay_ro@10.0.0.6:5432/app_test   # password: BLOKAY_DS_123_SANDBOX_PASSWORD
+
+  # - datasource: 124
+  #   database: mysql://reports@10.0.0.9:3306/legacy
+  #   allow:
+  #     direct_sql: false
+
+log:
+  file: /var/log/blokay-agent/executions.log   # one JSON line per execution (also in journalctl -u blokay-agent)
