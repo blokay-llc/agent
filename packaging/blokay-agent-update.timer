@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily check for a new Blokay agent release (opt-in)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+# Spread a fleet of agents over two hours.
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

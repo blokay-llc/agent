@@ -44,16 +44,41 @@ sudo systemctl restart blokay-agent
 ## Upgrade
 
 ```sh
-curl -fsSL https://github.com/blokay-llc/agent/releases/latest/download/install.sh -o install.sh
-sudo sh install.sh            # no --token: keeps config and identity
+sudo blokay-agent update                    # latest release
+sudo blokay-agent update --version v0.2.0   # or a specific one
 ```
 
-Blokay shows when a newer version exists, but the agent never updates itself. Older versions stay in `/opt/blokay-agent/` for a quick rollback:
+What it does:
+1. Downloads that release's `install.sh` and `SHA256SUMS`, and verifies `install.sh` the same way the installer verifies the tarball: checksum, then build attestation.
+2. Runs it with `--version`. The installer:
+   - verifies and installs the new version next to the old one in `/opt/blokay-agent/<version>`;
+   - keeps `agent.yaml`, `agent.env` and the identity;
+   - switches `current` and restarts the service.
+3. Waits up to 90 s for the new version to stay up and be accepted by Blokay.
+   - If it crashes or keeps restarting, it switches back to the previous version and exits with an error.
+   - If it runs but Blokay is not reachable (network, proxy), it keeps the new version, warns you and keeps retrying on its own.
+
+Blokay shows when a new version is available, with this command and a link to the release notes. Agents older than 0.2.0 don't have `update`: rerun the installer without `--token` (`curl -fsSL https://github.com/blokay-llc/agent/releases/latest/download/install.sh -o install.sh && sudo sh install.sh`).
+
+### Roll back
 
 ```sh
-sudo ln -sfn /opt/blokay-agent/<old> /opt/blokay-agent/current
-sudo systemctl restart blokay-agent
+blokay-agent versions          # installed versions, which one runs, which one is "previous"
+sudo blokay-agent rollback     # switch to the previous version and restart
 ```
+
+### Automatic updates (opt-in)
+
+Off by default: your team decides when new code runs in your network.
+
+```sh
+sudo blokay-agent auto-update on      # enable
+sudo blokay-agent auto-update status  # on/off and next run
+sudo blokay-agent auto-update off     # disable
+journalctl -u blokay-agent-update     # history
+```
+
+When on, a systemd timer (`blokay-agent-update.timer`) runs `blokay-agent update --auto` once a night, between 03:00 and 05:00 server time (randomized, so a fleet doesn't update all at once). It goes through the same verification and health check, with automatic rollback. It applies only releases with the same major version; a new major waits for you to run `sudo blokay-agent update`. Upgrades keep whatever you chose.
 
 ## Reload the configuration
 

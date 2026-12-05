@@ -29,7 +29,7 @@ Intermediate queries stay inside your network.
 The agent retries a few seconds later. The wait grows up to 30 s, and it keeps retrying until it reconnects. No action is needed. While it is disconnected, views and queries on its databases show "agent not connected".
 
 **Does it update itself?**
-No. Blokay tells you when a new version exists. You upgrade by running the installer again.
+Not unless you turn it on. Blokay tells you when a new version exists and gives you the command: `sudo blokay-agent update`. To update automatically, run `sudo blokay-agent auto-update on`. It checks once a night, applies only the same major version, and rolls back if the new version doesn't stay up.
 
 **Can one agent serve several databases?**
 Yes. Add one entry per datasource to `connections`. You can also run several agents for the same databases for high availability.

@@ -1,0 +1,154 @@
+#!/bin/sh
+# Administrative commands of the Blokay agent (run as root): update, rollback, auto-update, versions.
+# `blokay-agent update|rollback|auto-update|versions` dispatches here; everything else goes to the agent itself.
+#
+#   sudo blokay-agent update                    # latest release (verified), health-checked, rolls back if it fails
+#   sudo blokay-agent update --version v0.2.0   # a specific release
+#   sudo blokay-agent rollback                  # back to the previously installed version
+#   sudo blokay-agent auto-update on|off|status # opt-in daily update (same major version only)
+#   blokay-agent versions                       # installed versions
+set -eu
+
+REPO="${BLOKAY_AGENT_REPO:-blokay-llc/agent}"
+ROOT=/opt/blokay-agent
+
+say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
+die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+need_root() { [ "$(id -u)" -eq 0 ] || die "run it with sudo: sudo blokay-agent $*"; }
+current_version() { cat "$ROOT/current/VERSION" 2>/dev/null || echo "none"; }
+major() { printf '%s' "$1" | sed 's/^v//' | cut -d. -f1; }
+semver() { printf '%s' "$1" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; }
+
+if command -v curl >/dev/null 2>&1; then
+  fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$2" "$1"; }
+  http_status() { curl -sSL --proto '=https' --tlsv1.2 -o "$2" -w '%{http_code}' "$1" 2>/dev/null || true; }
+  # Tag of the latest release, from GitHub's redirect (no API rate limit).
+  latest_tag() { curl -fsSLI --proto '=https' -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed 's#.*/tag/##'; }
+elif command -v wget >/dev/null 2>&1; then
+  fetch() { wget -q --https-only -O "$2" "$1"; }
+  http_status() { wget -q -S --https-only -O "$2" "$1" 2>&1 | awk '/^  HTTP\//{c=$2} END{print c ? c : "000"}'; }
+  latest_tag() { wget -q -S --https-only --max-redirect=0 -O /dev/null "https://github.com/$REPO/releases/latest" 2>&1 | awk '/^  Location:/{print $2}' | sed 's#.*/tag/##' | tr -d '\r'; }
+else
+  die "curl or wget is required"
+fi
+
+# Verifies a downloaded file against the release's SHA256SUMS and its build attestation, like install.sh does.
+verify() {
+  file="$1"; sums="$2"; name="$(basename "$file")"
+  (cd "$(dirname "$file")" && grep " $name\$" "$sums" | sha256sum -c - >/dev/null) || die "checksum mismatch for $name: refusing to run it"
+  if command -v gh >/dev/null 2>&1 && gh attestation verify "$file" --repo "$REPO" >/dev/null 2>&1; then
+    return 0
+  fi
+  digest="$(sha256sum "$file" | cut -d' ' -f1)"
+  status="$(http_status "https://api.github.com/repos/$REPO/attestations/sha256:$digest" "$file.attestations")"
+  case "$status" in
+    200) grep -q '"bundle"' "$file.attestations" || die "no build attestation exists for $name: refusing to run it" ;;
+    404) die "no build attestation exists for $name: refusing to run it" ;;
+    *) warn "could not check the build attestation of $name (HTTP $status): only the checksum was verified" ;;
+  esac
+}
+
+cmd_update() {
+  need_root update
+  target="latest"; auto=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --version) target="${2:-}"; shift 2 ;;
+      --version=*) target="${1#*=}"; shift ;;
+      --auto) auto=1; shift ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [ "$target" = "latest" ]; then
+    target="$(latest_tag)" || die "could not find the latest release of $REPO"
+  fi
+  case "$target" in v*) ;; *) target="v$target" ;; esac
+  semver "$target" || die "unexpected version: $target"
+  current="$(current_version)"
+  if [ "v${current#v}" = "$target" ]; then
+    say "blokay-agent $current is already the latest version"
+    return 0
+  fi
+  if [ "$auto" -eq 1 ] && [ "$(major "$target")" != "$(major "$current")" ]; then
+    warn "$target is a new major version: it is not applied automatically. Review the release notes and run: sudo blokay-agent update"
+    return 0
+  fi
+  say "Updating blokay-agent $current → $target"
+  say "Release notes: https://github.com/$REPO/releases/tag/$target"
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT INT TERM
+  base="https://github.com/$REPO/releases/download/$target"
+  fetch "$base/install.sh" "$tmp/install.sh" || die "could not download $base/install.sh"
+  fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "could not download $base/SHA256SUMS"
+  verify "$tmp/install.sh" "$tmp/SHA256SUMS"
+  # install.sh verifies the tarball, keeps config and identity, health-checks the new version and rolls back if it fails.
+  sh "$tmp/install.sh" --version "$target"
+}
+
+cmd_rollback() {
+  need_root rollback
+  previous="$(readlink "$ROOT/previous" 2>/dev/null || true)"
+  [ -n "$previous" ] && [ -x "$previous/bin/node" ] || die "there is no previous version to roll back to (see: blokay-agent versions)"
+  current="$(readlink "$ROOT/current")"
+  say "Rolling back $(cat "$current/VERSION") → $(cat "$previous/VERSION")"
+  ln -sfn "$previous" "$ROOT/current"
+  ln -sfn "$current" "$ROOT/previous"
+  install -m 644 "$previous/blokay-agent.service" /etc/systemd/system/blokay-agent.service
+  systemctl daemon-reload
+  systemctl restart blokay-agent
+  restarts="$(systemctl show -p NRestarts --value blokay-agent 2>/dev/null || echo 0)"
+  sleep 15
+  if ! systemctl is-active --quiet blokay-agent || [ "$(systemctl show -p NRestarts --value blokay-agent 2>/dev/null || echo 0)" != "$restarts" ]; then
+    die "blokay-agent $(current_version) does not stay up either. Logs: journalctl -u blokay-agent · back again: sudo blokay-agent rollback"
+  fi
+  say "Done: blokay-agent $(current_version) is running. Logs: journalctl -u blokay-agent -f"
+}
+
+cmd_auto_update() {
+  case "${1:-status}" in
+    on)
+      need_root auto-update on
+      [ -f /etc/systemd/system/blokay-agent-update.timer ] || die "the update timer is not installed (reinstall with install.sh)"
+      systemctl enable --now blokay-agent-update.timer >/dev/null 2>&1
+      say "Automatic updates ON: once a day (03:00–05:00 local time), same major version only, rolled back if unhealthy."
+      say "History: journalctl -u blokay-agent-update" ;;
+    off)
+      need_root auto-update off
+      systemctl disable --now blokay-agent-update.timer >/dev/null 2>&1 || true
+      say "Automatic updates OFF. Update by hand with: sudo blokay-agent update" ;;
+    status)
+      if systemctl is-enabled --quiet blokay-agent-update.timer 2>/dev/null; then
+        echo "automatic updates: on"
+        systemctl list-timers blokay-agent-update.timer --no-pager 2>/dev/null | sed -n 2p
+      else
+        echo "automatic updates: off (enable with: sudo blokay-agent auto-update on)"
+      fi ;;
+    *) die "usage: blokay-agent auto-update on|off|status" ;;
+  esac
+}
+
+cmd_versions() {
+  current="$(readlink "$ROOT/current" 2>/dev/null || true)"
+  previous="$(readlink "$ROOT/previous" 2>/dev/null || true)"
+  for dir in "$ROOT"/*/; do
+    dir="${dir%/}"
+    case "$(basename "$dir")" in current|previous|admin) continue ;; esac
+    [ -f "$dir/VERSION" ] || continue
+    mark=""
+    [ "$dir" = "$current" ] && mark="  (running)"
+    [ "$dir" = "$previous" ] && mark="  (previous: sudo blokay-agent rollback)"
+    echo "$(cat "$dir/VERSION")$mark"
+  done
+}
+
+command="${1:-}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  update) cmd_update "$@" ;;
+  rollback) cmd_rollback ;;
+  auto-update) cmd_auto_update "$@" ;;
+  versions) cmd_versions ;;
+  *) die "usage: blokay-agent update [--version vX.Y.Z] | rollback | auto-update on|off|status | versions" ;;
+esac

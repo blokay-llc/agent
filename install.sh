@@ -14,7 +14,8 @@
 #   4. Writes /etc/blokay-agent/agent.yaml and agent.env only if they do not exist (never overwrites them).
 #   5. Registers the agent with the one-time token and starts the systemd service `blokay-agent`.
 # It never opens a port and never asks for the database password (put it in /etc/blokay-agent/agent.env yourself).
-# Running it again upgrades the agent and keeps the configuration and identity.
+# Running it again upgrades the agent and keeps the configuration and identity (or: sudo blokay-agent update). After an
+# upgrade it checks that the new version stays up and connects, and rolls back to the previous one if it crashes.
 set -eu
 
 REPO="blokay-llc/agent"
@@ -133,14 +134,32 @@ printf '%s' "$INSTALLED_VERSION" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za
 # --- Install ----------------------------------------------------------------------------------------------------
 say "Installing blokay-agent $INSTALLED_VERSION"
 mkdir -p /opt/blokay-agent
+# The version running now: kept as `previous` for `blokay-agent rollback` and for the automatic rollback below.
+PREV="$(readlink /opt/blokay-agent/current 2>/dev/null || true)"
+NEW="/opt/blokay-agent/$INSTALLED_VERSION"
+[ "$PREV" = "$NEW" ] && PREV=""
 rm -rf "/opt/blokay-agent/$INSTALLED_VERSION"
 cp -R "$SRC" "/opt/blokay-agent/$INSTALLED_VERSION"
 chown -R root:root "/opt/blokay-agent/$INSTALLED_VERSION"
 chmod -R go-w "/opt/blokay-agent/$INSTALLED_VERSION"
 ln -sfn "/opt/blokay-agent/$INSTALLED_VERSION" /opt/blokay-agent/current
+[ -n "$PREV" ] && [ -d "$PREV" ] && ln -sfn "$PREV" /opt/blokay-agent/previous
+# update/rollback live outside the version folders, so they still work after rolling back to an older version.
+if [ -x "$SRC/bin/blokay-agent-admin" ]; then
+  install -d -m 755 /opt/blokay-agent/admin
+  install -m 755 "$SRC/bin/blokay-agent-admin" /opt/blokay-agent/admin/blokay-agent-admin
+fi
 cat > /usr/local/bin/blokay-agent <<'WRAPPER'
 #!/bin/sh
-export BLOKAY_AGENT_VERSION="$(cat /opt/blokay-agent/current/VERSION)"
+# Installed by install.sh. update/rollback/auto-update/versions are shell commands that run as root; the rest is the agent.
+case "${1:-}" in
+  update|rollback|auto-update|versions)
+    ADMIN=/opt/blokay-agent/admin/blokay-agent-admin
+    [ -x "$ADMIN" ] || { echo "No '$1' command installed: rerun install.sh to upgrade" >&2; exit 1; }
+    exec "$ADMIN" "$@" ;;
+esac
+BLOKAY_AGENT_VERSION="$(cat /opt/blokay-agent/current/VERSION)"
+export BLOKAY_AGENT_VERSION
 exec /opt/blokay-agent/current/bin/node /opt/blokay-agent/current/app/dist/agent/main.js "$@"
 WRAPPER
 chmod 755 /usr/local/bin/blokay-agent
@@ -194,6 +213,12 @@ if [ ! -f /etc/blokay-agent/agent.env ]; then
 fi
 
 install -m 644 "$SRC/blokay-agent.service" /etc/systemd/system/blokay-agent.service
+# Opt-in automatic updates: installed but never enabled here (sudo blokay-agent auto-update on). An upgrade keeps
+# whatever the administrator chose.
+if [ -f "$SRC/blokay-agent-update.timer" ]; then
+  install -m 644 "$SRC/blokay-agent-update.service" /etc/systemd/system/blokay-agent-update.service
+  install -m 644 "$SRC/blokay-agent-update.timer" /etc/systemd/system/blokay-agent-update.timer
+fi
 systemctl daemon-reload
 
 # --- Register ---------------------------------------------------------------------------------------------------
@@ -223,6 +248,44 @@ if [ "$START" -eq 1 ] && [ -f /var/lib/blokay-agent/identity.json ]; then
   systemctl enable blokay-agent >/dev/null 2>&1
   systemctl restart blokay-agent
   say "Service started: systemctl status blokay-agent · journalctl -u blokay-agent -f"
+
+  # --- Health check -----------------------------------------------------------------------------------------------
+  # 0 = running and accepted by Blokay · 1 = crashes or does not stay up · 2 = revoked in Blokay · 3 = running, but the
+  # connection to Blokay could not be confirmed (network or Blokay down: the agent keeps retrying on its own).
+  health() {
+    restarts="$(systemctl show -p NRestarts --value blokay-agent 2>/dev/null || echo 0)"
+    deadline=$(( $(date +%s) + 90 ))
+    while [ "$(date +%s)" -lt "$deadline" ]; do
+      sleep 5
+      [ "$(systemctl show -p ExecMainStatus --value blokay-agent 2>/dev/null)" = "78" ] && return 2
+      [ "$(systemctl show -p NRestarts --value blokay-agent 2>/dev/null || echo 0)" != "$restarts" ] && return 1
+      systemctl is-active --quiet blokay-agent || continue
+      as_agent /usr/local/bin/blokay-agent status >/dev/null 2>&1 && return 0
+    done
+    systemctl is-active --quiet blokay-agent || return 1
+    return 3
+  }
+  say "Checking that the agent stays up and connects to Blokay (up to 90 s)"
+  set +e
+  health
+  HEALTH=$?
+  set -e
+  case "$HEALTH" in
+    0) say "blokay-agent $INSTALLED_VERSION is running and connected to Blokay" ;;
+    1)
+      if [ -n "$PREV" ] && [ -x "$PREV/bin/node" ]; then
+        # Automatic rollback: the new version does not run here, the previous one did.
+        ln -sfn "$PREV" /opt/blokay-agent/current
+        ln -sfn "$NEW" /opt/blokay-agent/previous
+        install -m 644 "$PREV/blokay-agent.service" /etc/systemd/system/blokay-agent.service
+        systemctl daemon-reload
+        systemctl restart blokay-agent
+        die "blokay-agent $INSTALLED_VERSION did not stay up, so it was rolled back to $(cat "$PREV/VERSION"). Logs: journalctl -u blokay-agent"
+      fi
+      die "blokay-agent $INSTALLED_VERSION did not stay up. Logs: journalctl -u blokay-agent" ;;
+    2) warn "the agent is revoked in Blokay: it will not connect. Install it again with a new token." ;;
+    *) warn "the agent is running, but its connection to Blokay could not be confirmed yet (network or proxy?). It keeps retrying on its own. Check: sudo -u blokay-agent blokay-agent status · roll back: sudo blokay-agent rollback" ;;
+  esac
 fi
 
 echo
@@ -234,3 +297,4 @@ echo "   - Put the database password in /etc/blokay-agent/agent.env (BLOKAY_DS_<
 echo "   - Check:  sudo -u blokay-agent blokay-agent check-config"
 echo "   - Apply:  sudo systemctl reload blokay-agent"
 echo "   - Status: sudo -u blokay-agent blokay-agent status"
+echo "   - Update: sudo blokay-agent update   (automatic, opt-in: sudo blokay-agent auto-update on)"

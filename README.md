@@ -155,7 +155,7 @@ What the installer does:
 - writes the configuration only if it doesn't exist;
 - registers the agent and starts the hardened systemd service.
 
-Running it again upgrades the agent and keeps your configuration and identity. Full guide: [docs/operations.md](docs/operations.md).
+To upgrade, run `sudo blokay-agent update`. It verifies the release, keeps your configuration and identity, and checks that the new version stays up and connects. If it doesn't, it rolls back on its own. `sudo blokay-agent rollback` returns to the previous version. Automatic nightly updates are opt-in: `sudo blokay-agent auto-update on`. Full guide: [docs/operations.md](docs/operations.md).
 
 ## Configuration
 
@@ -194,6 +194,9 @@ Apply changes with `sudo systemctl reload blokay-agent`. Running work is not int
 | `blokay-agent check-config` | Validate `agent.yaml` and the password variables |
 | `blokay-agent pending` / `approve <hash>\|--all` | Review and approve new code versions |
 | `blokay-agent version` | |
+| `sudo blokay-agent update [--version vX.Y.Z]` | Upgrade (verified, health-checked, automatic rollback) |
+| `sudo blokay-agent rollback` · `blokay-agent versions` | Return to the previous version · list installed versions |
+| `sudo blokay-agent auto-update on\|off\|status` | Opt-in nightly updates within the same major version |
 
 Logs: `journalctl -u blokay-agent -f`, plus one JSON line per execution in `log.file`.
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Blokay agent automatic update (opt-in: sudo blokay-agent auto-update on)
+Documentation=https://github.com/blokay-llc/agent/blob/main/docs/operations.md#upgrade
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Same major version only; verified like a manual update and rolled back if the new version is unhealthy.
+ExecStart=/usr/local/bin/blokay-agent update --auto
+PrivateTmp=yes
+ProtectHome=yes
