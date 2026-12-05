@@ -24,7 +24,7 @@
   "dependencies": {
     "@aws-sdk/rds-signer": "^3.1170.0",
     "aws-ssl-profiles": "^1.1.2",
-    "isolated-vm": "^5.0.4",
+    "isolated-vm": "^7.0.2",
     "mssql": "^11.0.2",
     "mysql2": "^3.14.3",
     "oracledb": "^6.10.0",
