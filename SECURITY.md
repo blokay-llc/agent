@@ -30,12 +30,10 @@ The systemd unit runs as an unprivileged user and applies the following hardenin
 
 ## Repository settings (maintainers)
 
-- Branch protection on `main`:
-  - Pull requests are required, with 1 approving review from CODEOWNERS.
-  - Stale approvals are dismissed.
-  - Status checks `ci` and `codeql` are required.
-  - Force pushes and deletions are blocked.
-  - Tags `v*` are protected.
+- Ruleset on `main`: status checks `test` (CI) and `analyze` (CodeQL) are required; force pushes and deletions are
+  blocked. Only repository admins can bypass it.
+- Ruleset on `v*` tags: release tags cannot be moved or deleted.
+- CODEOWNERS covers every path, with extra attention on `install.sh`, `scripts/`, `packaging/` and `.github/`.
 - Secret scanning and push protection are on. Dependabot alerts and security updates are on. Private vulnerability
   reporting is on.
 - The default `GITHUB_TOKEN` is read-only. Workflows request only the permissions they need.
