@@ -21,8 +21,8 @@ importers:
         specifier: ^11.0.2
         version: 11.0.3
       mysql2:
-        specifier: ^3.14.3
-        version: 3.26.1(@types/node@22.20.7)
+        specifier: ^3.26.3
+        version: 3.26.3(@types/node@22.20.7)
       oracledb:
         specifier: ^6.10.0
         version: 6.10.0
@@ -654,8 +654,8 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  mysql2@3.26.1:
-    resolution: {integrity: sha512-oaKGziozCVXn3/UQyGIvtSqdWyjbPx04+7/p9QAWOmPkUVSirQpzYaiT6stQys2dOeakrHvM4q46YUXpmUkt8w==}
+  mysql2@3.26.3:
+    resolution: {integrity: sha512-L1wnFCebKgf4fe65PQ9LWhfl5E0v71Sw6kyk0ig9yCTKT3kcWi0Bucpy6xt9xPYmIRUfWQGRCr3r4Uhd3eisUQ==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -1599,7 +1599,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mysql2@3.26.1(@types/node@22.20.7):
+  mysql2@3.26.3(@types/node@22.20.7):
     dependencies:
       '@types/node': 22.20.7
       aws-ssl-profiles: 1.1.2
