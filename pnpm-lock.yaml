@@ -24,8 +24,8 @@ importers:
         specifier: ^3.14.3
         version: 3.26.1(@types/node@22.20.7)
       oracledb:
-        specifier: ^6.10.0
-        version: 6.10.0
+        specifier: ^26.2.0
+        version: 26.2.0
       pg:
         specifier: ^8.16.3
         version: 8.23.1
@@ -49,8 +49,8 @@ importers:
         specifier: ^22.10.0
         version: 22.20.7
       '@types/oracledb':
-        specifier: ^6.5.2
-        version: 6.10.4
+        specifier: ^26.1.0
+        version: 26.1.0
       '@types/pg':
         specifier: ^8.15.5
         version: 8.23.1
@@ -401,8 +401,8 @@ packages:
   '@types/node@22.20.7':
     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
-  '@types/oracledb@6.10.4':
-    resolution: {integrity: sha512-VztLwr8PQsStRD5MEr6FVRv9LN+JeeTrTGVUFenAmTP/8X+mfNYwz02qvMc8B41CVeDdR3enQhaWmT9iBgNJSA==}
+  '@types/oracledb@26.1.0':
+    resolution: {integrity: sha512-j6dlfNjv5gouJgDImf4T7CdiStjOsSilyN28cE0fB2LJYNOfZdP3Gsszt6KpkIEVIC9CLuHSshgmx/b0imMUuw==}
 
   '@types/pg@8.23.1':
     resolution: {integrity: sha512-fKVHpikPdg4GKks3JuLEhvwSyvwzF23hnabPy6DD8ljVbC7+6J5dQzdv4arV6jqq57djnMgs1HKBxX4P8aBI3A==}
@@ -680,9 +680,9 @@ packages:
     resolution: {integrity: sha512-++Zlftm0kVLPmzC06t6epuWmcRMDbI4z5P3NNX979WA/k23+NtSOynEGzsVfZwguKw2mi5umVgnBlJQMwRz4Pg==}
     engines: {node: '>=20'}
 
-  oracledb@6.10.0:
-    resolution: {integrity: sha512-kGUumXmrEWbSpBuKJyb9Ip3rXcNgKK6grunI3/cLPzrRvboZ6ZoLi9JQ+z6M/RIG924tY8BLflihL4CKKQAYMA==}
-    engines: {node: '>=14.17'}
+  oracledb@26.2.0:
+    resolution: {integrity: sha512-IMGUQnv1KSRIsFLvOknWyzT7TwggmP5+d0qBjbJAOO77phOjhGPYAU3xEZ8p97okfSWfIH8+uRdNWk9hnPlQ1g==}
+    engines: {node: '>=18.12'}
 
   pg-cloudflare@1.4.1:
     resolution: {integrity: sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ==}
@@ -1327,7 +1327,7 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/oracledb@6.10.4':
+  '@types/oracledb@26.1.0':
     dependencies:
       '@types/node': 22.20.7
 
@@ -1633,7 +1633,7 @@ snapshots:
       powershell-utils: 0.2.1
       wsl-utils: 1.0.1
 
-  oracledb@6.10.0: {}
+  oracledb@26.2.0: {}
 
   pg-cloudflare@1.4.1:
     optional: true
